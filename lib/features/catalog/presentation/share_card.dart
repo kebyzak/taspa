@@ -21,7 +21,7 @@ String titleLink(CatalogTitle title) =>
     '/${title.kind == MediaKind.movie ? 'm' : 's'}/${title.tmdbId}';
 
 Future<void> shareTitle(BuildContext context, CatalogTitle title) =>
-    showModalBottomSheet<void>(
+    showSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

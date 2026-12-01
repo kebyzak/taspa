@@ -15,6 +15,7 @@ import '../../../core/backend_config.dart';
 import '../../auth/auth_cubit.dart';
 import '../../catalog/data/catalog_repository.dart';
 import '../../catalog/presentation/artwork.dart';
+import '../../catalog/presentation/catalog_cubit.dart';
 import '../../library/data/library_repository.dart';
 import '../data/social_repository.dart';
 import 'reviews.dart';
@@ -229,6 +230,52 @@ class _FollowingPageState extends State<FollowingPage> {
   Widget build(BuildContext context) {
     final ready =
         context.watch<AccountCubit>().state.phase == AccountPhase.ready;
+    final feed = RefreshIndicator(
+      onRefresh: _load,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (_) {
+          _loadIfNearEnd();
+          return false;
+        },
+        child: ListView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            if (_working && _rows.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Skeleton(),
+              ),
+            if (_failed)
+              InlineNotice(
+                'Could not load Following.',
+                icon: PhosphorIconsRegular.warningCircle,
+                action: 'Retry',
+                onAction: _load,
+              ),
+            if (_loaded && _rows.isEmpty)
+              EmptyState(
+                icon: PhosphorIconsRegular.users,
+                title: 'Your feed is quiet',
+                message: 'What you and the people you follow watch shows up here. Mark something watched or find friends.',
+                action: FilledButton.icon(
+                  onPressed: () => context.push('/people'),
+                  icon: const Icon(PhosphorIconsRegular.userPlus, size: 20),
+                  label: const Text('Find people'),
+                ),
+              ),
+            for (final group in _groups(_rows))
+              _FeedGroup(group, key: ValueKey(group.first['id'])),
+            if (_working && _rows.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Skeleton(rows: 2),
+              ),
+          ],
+        ),
+      ),
+    );
     return BlocListener<AccountCubit, Account>(
       listener: (context, user) {
         if (user.phase == AccountPhase.ready) {
@@ -252,55 +299,135 @@ class _FollowingPageState extends State<FollowingPage> {
                 child: const Text('Sign in'),
               ),
             )
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (_) {
-                  _loadIfNearEnd();
-                  return false;
-                },
-                child: ListView(
-                  controller: _scroll,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          : !isWide(context)
+          ? feed
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: feed),
+                const SizedBox(width: 32),
+                const SizedBox(width: 360, child: _FeedPanel()),
+                const SizedBox(width: 16),
+              ],
+            ),
+    );
+  }
+}
+
+class _FeedPanel extends StatelessWidget {
+  const _FeedPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final card = BoxDecoration(
+      color: surfaceColor,
+      borderRadius: BorderRadius.circular(16),
+    );
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: card,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Find people', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Follow friends to see what they watch and rate.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/people'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 44),
+                ),
+                icon: const Icon(PhosphorIconsRegular.userPlus, size: 20),
+                label: const Text('Search people'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        BlocProvider(
+          create: (context) => CatalogCubit(
+            context.read<CatalogRepository>(),
+            kind: MediaKind.movie,
+            shelf: BrowseShelf.trending,
+          )..load(),
+          child: Builder(
+            builder: (context) {
+              final items =
+                  context.watch<CatalogCubit>().state.page?.items ?? const [];
+              if (items.isEmpty) return const SizedBox.shrink();
+              return Container(
+                padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+                decoration: card,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_working && _rows.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
-                        child: Skeleton(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      child: Text(
+                        'Trending this week',
+                        style: theme.textTheme.titleMedium,
                       ),
-                    if (_failed)
-                      InlineNotice(
-                        'Could not load Following.',
-                        icon: PhosphorIconsRegular.warningCircle,
-                        action: 'Retry',
-                        onAction: _load,
-                      ),
-                    if (_loaded && _rows.isEmpty)
-                      EmptyState(
-                        icon: PhosphorIconsRegular.users,
-                        title: 'Your feed is quiet',
-                        message: 'What you and the people you follow watch shows up here. Mark something watched or find friends.',
-                        action: FilledButton.icon(
-                          onPressed: () => context.push('/people'),
-                          icon: const Icon(
-                            PhosphorIconsRegular.userPlus,
-                            size: 20,
+                    ),
+                    for (final item in items.take(5))
+                      InkWell(
+                        onTap: () => context.push(item.location),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 40,
+                                height: 60,
+                                child: Artwork(item.poster),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      item.caption,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          label: const Text('Find people'),
                         ),
                       ),
-                    for (final group in _groups(_rows))
-                      _FeedGroup(group, key: ValueKey(group.first['id'])),
-                    if (_working && _rows.isNotEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Skeleton(rows: 2),
+                    TextButton(
+                      onPressed: () => context.push(
+                        '/trending/movie?shelf=${BrowseShelf.trending.name}',
                       ),
+                      style: TextButton.styleFrom(foregroundColor: mutedColor),
+                      child: const Text('See all'),
+                    ),
                   ],
                 ),
-              ),
-            ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -600,7 +727,7 @@ class _PersonPageState extends State<PersonPage> {
   }
 
   Future<void> _edit(SocialRow row) async {
-    final update = await showModalBottomSheet<SocialRow>(
+    final update = await showSheet<SocialRow>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -682,7 +809,7 @@ class _PersonPageState extends State<PersonPage> {
   }
 
   Future<void> _photoSheet() async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showSheet<String>(
       useRootNavigator: true,
       context: context,
       builder: (context) => SafeArea(
@@ -715,7 +842,7 @@ class _PersonPageState extends State<PersonPage> {
   }
 
   Future<void> _settingsSheet() async {
-    final route = await showModalBottomSheet<String>(
+    final route = await showSheet<String>(
       useRootNavigator: true,
       context: context,
       builder: (context) => SafeArea(
@@ -841,8 +968,88 @@ class _PersonPageState extends State<PersonPage> {
         final months = (row['year_months'] as List?)
             ?.map((m) => (m as num).toInt())
             .toList();
+        final wide = isWide(context);
+        final bio = switch (row['bio']) {
+          final String text when text.isNotEmpty => Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Text(text, style: const TextStyle(fontSize: 15)),
+            ),
+          ),
+          _ => null,
+        };
+        final mainAction = own
+            ? OutlinedButton(
+                onPressed: () => _edit(row),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 44),
+                ),
+                child: const Text('Edit profile'),
+              )
+            : relationship == null
+            ? FilledButton(
+                onPressed: follow,
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 44)),
+                child: Text(followLabel),
+              )
+            : OutlinedButton(
+                onPressed: follow,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 44),
+                ),
+                child: Text(followLabel),
+              );
+        final moreAction = !own && !ready
+            ? null
+            : own
+            ? IconButton.outlined(
+                tooltip: 'Settings',
+                onPressed: _settingsSheet,
+                style: IconButton.styleFrom(
+                  side: const BorderSide(color: hairlineColor),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                  minimumSize: const Size(48, 44),
+                ),
+                icon: const Icon(PhosphorIconsRegular.gear),
+              )
+            : PopupMenuButton<String>(
+                tooltip: 'More actions',
+                onSelected: (choice) => choice == 'report'
+                    ? reportSocial(context, widget.id, 'profile')
+                    : _change('set_block', {
+                        'target': widget.id,
+                        'blocked': true,
+                      }),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'report', child: Text('Report')),
+                  PopupMenuItem(value: 'block', child: Text('Block')),
+                ],
+                child: Container(
+                  width: 48,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: hairlineColor),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(PhosphorIconsRegular.dotsThree),
+                ),
+              );
+        Widget actions(bool wide) => Row(
+          mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
+          children: [
+            wide
+                ? SizedBox(width: 180, child: mainAction)
+                : Expanded(child: mainAction),
+            if (moreAction != null) ...[const SizedBox(width: 8), moreAction],
+          ],
+        );
         final header = Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: wide
+              ? const EdgeInsets.fromLTRB(16, 16, 16, 8)
+              : const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -856,8 +1063,8 @@ class _PersonPageState extends State<PersonPage> {
                           ? () => _photoSheet()
                           : () => _hasPhoto ? _viewPhoto() : null,
                       child: Container(
-                        width: 80,
-                        height: 80,
+                        width: wide ? 128 : 80,
+                        height: wide ? 128 : 80,
                         clipBehavior: Clip.antiAlias,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
@@ -883,7 +1090,7 @@ class _PersonPageState extends State<PersonPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  SizedBox(width: wide ? 32 : 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -892,9 +1099,9 @@ class _PersonPageState extends State<PersonPage> {
                           name ?? handle,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'Gloock',
-                            fontSize: 28,
+                            fontSize: wide ? 44 : 28,
                             height: 1.1,
                             color: inkColor,
                           ),
@@ -962,94 +1169,16 @@ class _PersonPageState extends State<PersonPage> {
                             ],
                           ),
                         ],
+                        if (wide) ?bio,
                       ],
                     ),
                   ),
+                  if (wide) ...[const SizedBox(width: 24), actions(wide)],
                 ],
               ),
-              if (row['bio'] case final String bio when bio.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(bio, style: const TextStyle(fontSize: 15)),
-                ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: own
-                        ? OutlinedButton(
-                            onPressed: () => _edit(row),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(48, 44),
-                            ),
-                            child: const Text('Edit profile'),
-                          )
-                        : relationship == null
-                        ? FilledButton(
-                            onPressed: follow,
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 44),
-                            ),
-                            child: Text(followLabel),
-                          )
-                        : OutlinedButton(
-                            onPressed: follow,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(48, 44),
-                            ),
-                            child: Text(followLabel),
-                          ),
-                  ),
-                  if (own || ready) ...[
-                    const SizedBox(width: 8),
-                    own
-                        ? IconButton.outlined(
-                            tooltip: 'Settings',
-                            onPressed: _settingsSheet,
-                            style: IconButton.styleFrom(
-                              side: const BorderSide(color: hairlineColor),
-                              shape: const RoundedRectangleBorder(
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(12),
-                                ),
-                              ),
-                              minimumSize: const Size(48, 44),
-                            ),
-                            icon: const Icon(PhosphorIconsRegular.gear),
-                          )
-                        : PopupMenuButton<String>(
-                            tooltip: 'More actions',
-                            onSelected: (choice) => choice == 'report'
-                                ? reportSocial(context, widget.id, 'profile')
-                                : _change('set_block', {
-                                    'target': widget.id,
-                                    'blocked': true,
-                                  }),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'report',
-                                child: Text('Report'),
-                              ),
-                              PopupMenuItem(
-                                value: 'block',
-                                child: Text('Block'),
-                              ),
-                            ],
-                            child: Container(
-                              width: 48,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                border: Border.all(color: hairlineColor),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(PhosphorIconsRegular.dotsThree),
-                            ),
-                          ),
-                  ],
-                ],
-              ),
+              if (!wide) ...[?bio, const SizedBox(height: 16), actions(wide)],
               if (library && months != null) ...[
-                const SizedBox(height: 16),
+                SizedBox(height: wide ? 24 : 16),
                 _HoursStrip(
                   year: (row['year'] as num?)?.toInt() ?? DateTime.now().year,
                   months: months,
@@ -1207,6 +1336,7 @@ class _ProfileListsState extends State<_ProfileLists> {
   @override
   Widget build(BuildContext context) {
     final reviews = _section == 'reviews';
+    final wide = isWide(context);
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
@@ -1226,12 +1356,16 @@ class _ProfileListsState extends State<_ProfileLists> {
                     ],
                     if (widget.reviews) ('reviews', 'Reviews'),
                   ])
-                    Expanded(
-                      child: _CountTab(
-                        label: label,
-                        count: widget.counts[value] as num?,
-                        selected: _section == value,
-                        onTap: () => select(value),
+                    Flexible(
+                      fit: wide ? FlexFit.loose : FlexFit.tight,
+                      child: SizedBox(
+                        width: wide ? 132 : null,
+                        child: _CountTab(
+                          label: label,
+                          count: widget.counts[value] as num?,
+                          selected: _section == value,
+                          onTap: () => select(value),
+                        ),
                       ),
                     ),
                 ],
@@ -1263,20 +1397,23 @@ class _ProfileListsState extends State<_ProfileLists> {
         if (reviews)
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList.builder(
-              itemCount: _rows.length,
-              itemBuilder: (context, index) =>
-                  ReviewTile(_rows[index], showTitle: true),
+            sliver: SliverConstrainedCrossAxis(
+              maxExtent: PageWidth.reading,
+              sliver: SliverList.builder(
+                itemCount: _rows.length,
+                itemBuilder: (context, index) =>
+                    ReviewTile(_rows[index], showTitle: true),
+              ),
             ),
           )
         else
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 140,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 16,
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: wide ? 184 : 140,
+                crossAxisSpacing: wide ? 20 : 12,
+                mainAxisSpacing: wide ? 24 : 16,
                 childAspectRatio: .5,
               ),
               itemCount: _rows.length,

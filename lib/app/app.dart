@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -103,89 +105,141 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
       ),
       GoRoute(
         path: '/account',
-        builder: (context, state) => Scaffold(
-          appBar: AppBar(),
-          body: AccountPage(returnTo: state.extra as String?),
+        builder: (context, state) => PageWidth(
+          PageWidth.reading,
+          child: Scaffold(
+            appBar: AppBar(),
+            body: AccountPage(returnTo: state.extra as String?),
+          ),
         ),
       ),
-      GoRoute(path: '/help', builder: (context, state) => const _HelpPage()),
+      GoRoute(
+        path: '/help',
+        builder: (context, state) =>
+            const PageWidth(PageWidth.reading, child: _HelpPage()),
+      ),
       GoRoute(
         path: '/import-must',
-        builder: (context, state) => const MustImportPage(),
+        builder: (context, state) =>
+            const PageWidth(PageWidth.reading, child: MustImportPage()),
       ),
       GoRoute(
         path: '/movies',
-        builder: (context, state) => Scaffold(
-          appBar: AppBar(title: const Text('Watched movies')),
-          body: const LibraryPage(section: LibrarySection.watchedMovies),
+        builder: (context, state) => PageWidth(
+          PageWidth.wide,
+          child: Scaffold(
+            appBar: AppBar(title: const Text('Watched movies')),
+            body: const LibraryPage(section: LibrarySection.watchedMovies),
+          ),
         ),
       ),
       GoRoute(
         path: '/notifications',
-        builder: (context, state) => InboxPage(
-          initialId: state.uri.queryParameters['notice'],
-          key: ValueKey(state.uri.queryParameters['notice']),
+        builder: (context, state) => PageWidth(
+          PageWidth.reading,
+          child: InboxPage(
+            initialId: state.uri.queryParameters['notice'],
+            key: ValueKey(state.uri.queryParameters['notice']),
+          ),
         ),
       ),
       GoRoute(
         path: '/notification-settings',
-        builder: (context, state) => const NotificationSettingsPage(),
+        builder: (context, state) => const PageWidth(
+          PageWidth.reading,
+          child: NotificationSettingsPage(),
+        ),
       ),
       GoRoute(
         path: '/people',
-        builder: (context, state) => const PeopleSearchPage(),
+        builder: (context, state) =>
+            const PageWidth(PageWidth.reading, child: PeopleSearchPage()),
       ),
       GoRoute(
         path: '/people/:id/library',
         builder: (context, state) => _viewerPage(
           context,
-          PersonLibraryPage(id: state.pathParameters['id']!),
+          PageWidth(
+            PageWidth.wide,
+            child: PersonLibraryPage(id: state.pathParameters['id']!),
+          ),
         ),
       ),
       GoRoute(
         path: '/people/:id',
-        builder: (context, state) =>
-            _viewerPage(context, PersonPage(id: state.pathParameters['id']!)),
+        builder: (context, state) => _viewerPage(
+          context,
+          PageWidth(
+            PageWidth.wide,
+            child: PersonPage(id: state.pathParameters['id']!),
+          ),
+        ),
       ),
       GoRoute(
         path: '/people/:id/insights',
-        builder: (context, state) =>
-            _viewerPage(context, InsightsPage(id: state.pathParameters['id']!)),
+        builder: (context, state) => _viewerPage(
+          context,
+          PageWidth(
+            PageWidth.profile,
+            child: InsightsPage(id: state.pathParameters['id']!),
+          ),
+        ),
       ),
       GoRoute(
         path: '/people/:id/:list',
-        builder: (context, state) => RelationshipPage(
-          id: state.pathParameters['id'] == 'me'
-              ? _account.state.userId ?? ''
-              : state.pathParameters['id']!,
-          kind: state.pathParameters['list']!,
+        builder: (context, state) => PageWidth(
+          PageWidth.reading,
+          child: RelationshipPage(
+            id: state.pathParameters['id'] == 'me'
+                ? _account.state.userId ?? ''
+                : state.pathParameters['id']!,
+            kind: state.pathParameters['list']!,
+          ),
         ),
       ),
       GoRoute(
         path: '/blocked-people',
-        builder: (context, state) =>
-            RelationshipPage(id: _account.state.userId ?? '', kind: 'blocked'),
+        builder: (context, state) => PageWidth(
+          PageWidth.reading,
+          child: RelationshipPage(
+            id: _account.state.userId ?? '',
+            kind: 'blocked',
+          ),
+        ),
       ),
       GoRoute(
         path: '/reviews/:id',
         builder: (context, state) => _viewerPage(
           context,
-          ReviewDetailPage(id: state.pathParameters['id']!),
+          PageWidth(
+            PageWidth.reading,
+            child: ReviewDetailPage(id: state.pathParameters['id']!),
+          ),
         ),
       ),
       GoRoute(
         path: '/review-list',
-        builder: (context, state) => ReviewListPage(
-          titleId: state.uri.queryParameters['title'],
-          seasonId: state.uri.queryParameters['season'],
-          author: state.uri.queryParameters['author'],
+        builder: (context, state) => PageWidth(
+          PageWidth.reading,
+          child: ReviewListPage(
+            titleId: state.uri.queryParameters['title'],
+            seasonId: state.uri.queryParameters['season'],
+            author: state.uri.queryParameters['author'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/find',
+        builder: (context, state) => PageWidth(
+          PageWidth.wide,
+          child: SearchResultsPage(query: state.uri.queryParameters['q'] ?? ''),
         ),
       ),
       GoRoute(
         path: '/search',
         builder: (context, state) => BlocProvider(
           create: (context) => CatalogCubit(_catalog),
-          child: const CatalogResultsPage(),
+          child: const PageWidth(PageWidth.wide, child: CatalogResultsPage()),
         ),
       ),
       GoRoute(
@@ -205,18 +259,25 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
             create: (context) =>
                 CatalogCubit(_catalog, kind: kind, shelf: shelf, genre: genre)
                   ..load(),
-            child: CatalogResultsPage(kind: kind, shelf: shelf),
+            child: PageWidth(
+              PageWidth.wide,
+              child: CatalogResultsPage(kind: kind, shelf: shelf),
+            ),
           );
         },
       ),
-      GoRoute(path: '/genres', builder: (context, state) => const GenrePage()),
+      GoRoute(
+        path: '/genres',
+        builder: (context, state) =>
+            const PageWidth(PageWidth.wide, child: GenrePage()),
+      ),
       GoRoute(
         path: '/credits/:id',
         builder: (context, state) {
           final id = int.tryParse(state.pathParameters['id'] ?? '');
           return id == null || id <= 0
               ? const _UnavailableRoute()
-              : FilmographyPage(id: id);
+              : PageWidth(PageWidth.wide, child: FilmographyPage(id: id));
         },
       ),
       GoRoute(
@@ -402,6 +463,7 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
           debugShowCheckedModeBanner: false,
           theme: taspaTheme(),
           routerConfig: _router,
+          builder: (context, child) => _Frame(router: _router, child: child!),
         ),
       ),
     ),
@@ -414,42 +476,438 @@ class _Tabs extends StatelessWidget {
   final StatefulNavigationShell shell;
 
   static const _labels = ['Discover', 'Library', 'Feed', 'Profile'];
+  static const _widths = [
+    PageWidth.wide,
+    PageWidth.wide,
+    PageWidth.wide,
+    PageWidth.wide,
+  ];
 
   @override
   Widget build(BuildContext context) {
     final tab = shell.currentIndex;
-    return Scaffold(
-      appBar: AppBar(
-        title: tab == 0
-            ? SvgPicture.asset(
-                'assets/brand/wordmark_ivory.svg',
-                width: 96,
-                semanticsLabel: 'Taspa',
-              )
-            : Text(_labels[tab]),
-        actions: [
-          if (tab == 2)
-            IconButton(
-              tooltip: 'Find people',
-              onPressed: () => context.push('/people'),
-              icon: const Icon(PhosphorIconsRegular.userPlus),
-            ),
-          if (context.watch<AccountCubit>().state case Account(
-            phase: AccountPhase.ready,
-            :final userId,
-          ))
-            _InboxBell(key: ValueKey(userId)),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: SafeArea(top: false, bottom: false, child: shell),
-      bottomNavigationBar: _TabBar(
-        current: tab,
-        onTab: (index) => shell.goBranch(index, initialLocation: index == tab),
-        onAdd: () => showSearchSheet(context),
+    final wide = isWide(context);
+    return PageWidth(
+      _widths[tab],
+      child: Scaffold(
+        appBar: AppBar(
+          title: tab == 0 && !wide
+              ? SvgPicture.asset(
+                  'assets/brand/wordmark_ivory.svg',
+                  width: 96,
+                  semanticsLabel: 'Taspa',
+                )
+              : Text(_labels[tab]),
+          actions: [
+            if (tab == 2)
+              IconButton(
+                tooltip: 'Find people',
+                onPressed: () => context.push('/people'),
+                icon: const Icon(PhosphorIconsRegular.userPlus),
+              ),
+            if (!wide)
+              if (context.watch<AccountCubit>().state case Account(
+                phase: AccountPhase.ready,
+                :final userId,
+              ))
+                _InboxBell(key: ValueKey(userId)),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(top: false, bottom: false, child: shell),
+        bottomNavigationBar: wide
+            ? null
+            : _TabBar(
+                current: tab,
+                onTab: (index) =>
+                    shell.goBranch(index, initialLocation: index == tab),
+                onAdd: () => showSearchSheet(context),
+              ),
       ),
     );
   }
+}
+
+class _FrameSafeBuilder extends StatefulWidget {
+  const _FrameSafeBuilder({required this.listenable, required this.builder});
+
+  final Listenable listenable;
+  final TransitionBuilder builder;
+
+  @override
+  State<_FrameSafeBuilder> createState() => _FrameSafeBuilderState();
+}
+
+class _FrameSafeBuilderState extends State<_FrameSafeBuilder> {
+  @override
+  void initState() {
+    super.initState();
+    widget.listenable.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.listenable.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final scheduler = SchedulerBinding.instance;
+    scheduler.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+    scheduler.ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, null);
+}
+
+String _currentPath(GoRouter router) {
+  final matches = router.routerDelegate.currentConfiguration;
+  return matches.isEmpty ? '' : matches.uri.path;
+}
+
+class _Frame extends StatefulWidget {
+  const _Frame({required this.router, required this.child});
+
+  final GoRouter router;
+  final Widget child;
+
+  @override
+  State<_Frame> createState() => _FrameState();
+}
+
+class _FrameState extends State<_Frame> {
+  final _searchFocus = FocusNode(debugLabel: 'Top bar search');
+  final _pages = GlobalKey(debugLabel: 'Pages');
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_key);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_key);
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  bool _key(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.keyK ||
+        !(keyboard.isControlPressed || keyboard.isMetaPressed) ||
+        !mounted ||
+        !isWide(context)) {
+      return false;
+    }
+    _searchFocus.requestFocus();
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = KeyedSubtree(key: _pages, child: widget.child);
+    if (!isWide(context)) return pages;
+    final theme = Theme.of(context);
+    return ColoredBox(
+      color: canvasColor,
+      child: Row(
+        children: [
+          _SideNav(router: widget.router),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: Column(
+              children: [
+                InheritedGoRouter(
+                  goRouter: widget.router,
+                  child: Overlay.wrap(
+                    child: _TopBar(router: widget.router, focus: _searchFocus),
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: Theme(
+                    data: theme.copyWith(
+                      appBarTheme: theme.appBarTheme.copyWith(
+                        toolbarHeight: 80,
+                        titleTextStyle: theme.appBarTheme.titleTextStyle!
+                            .copyWith(fontSize: 30, height: 1.15),
+                      ),
+                    ),
+                    child: pages,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopBar extends StatefulWidget {
+  const _TopBar({required this.router, required this.focus});
+
+  final GoRouter router;
+  final FocusNode focus;
+
+  @override
+  State<_TopBar> createState() => _TopBarState();
+}
+
+class _TopBarState extends State<_TopBar> {
+  final _field = TextEditingController();
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.router.routerDelegate.addListener(_routed);
+  }
+
+  @override
+  void dispose() {
+    widget.router.routerDelegate.removeListener(_routed);
+    _debounce?.cancel();
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _routed() {
+    if (_currentPath(widget.router) == '/find' || _field.text.isEmpty) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _currentPath(widget.router) != '/find') _field.clear();
+    });
+  }
+
+  void _search(String text, {bool now = false}) {
+    _debounce?.cancel();
+    void open() {
+      final query = text.trim();
+      final location = Uri(
+        path: '/find',
+        queryParameters: query.isEmpty ? null : {'q': query},
+      ).toString();
+      if (_currentPath(widget.router) == '/find') {
+        widget.router.replace<void>(location);
+      } else {
+        widget.router.push<void>(location);
+      }
+    }
+
+    if (now) {
+      open();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 300), open);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = context.watch<AccountCubit>().state;
+    return Material(
+      color: canvasColor,
+      child: SizedBox(
+        height: 68,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.escape): () {
+                          _field.clear();
+                          widget.focus.unfocus();
+                        },
+                      },
+                      child: TextField(
+                        controller: _field,
+                        focusNode: widget.focus,
+                        textInputAction: TextInputAction.search,
+                        onChanged: _search,
+                        onSubmitted: (text) => _search(text, now: true),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+                          prefixIcon: Icon(
+                            PhosphorIconsRegular.magnifyingGlass,
+                            size: 20,
+                          ),
+                          hintText: 'Search movies, shows and people',
+                          suffixIcon: Padding(
+                            padding: EdgeInsets.only(right: 14),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              widthFactor: 1,
+                              heightFactor: 1,
+                              child: Text(
+                                'Ctrl K',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xff6b7580),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              if (account case Account(
+                phase: AccountPhase.ready,
+                :final userId,
+                :final handle,
+              )) ...[
+                _InboxBell(key: ValueKey(userId)),
+                const SizedBox(width: 12),
+                Semantics(
+                  button: true,
+                  label: 'Your profile',
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: () => widget.router.go('/profile'),
+                    customBorder: const CircleBorder(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Avatar(handle ?? '', size: 36, userId: userId),
+                    ),
+                  ),
+                ),
+              ] else
+                FilledButton(
+                  onPressed: () => widget.router.push('/account'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 40),
+                  ),
+                  child: const Text('Sign in'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SideNav extends StatelessWidget {
+  const _SideNav({required this.router});
+
+  final GoRouter router;
+
+  static const _paths = ['/discover', '/library', '/feed', '/profile'];
+  static const _shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(12)),
+  );
+
+  Widget _item(int index, int current) {
+    final (icon, selectedIcon, label) = _TabBar._tabs[index];
+    final selected = index == current;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          color: selected ? selectedColor : Colors.transparent,
+          shape: _shape,
+          child: InkWell(
+            onTap: () => router.go(_paths[index]),
+            customBorder: _shape,
+            hoverColor: pressedColor,
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  const SizedBox(width: 14),
+                  Icon(
+                    selected ? selectedIcon : icon,
+                    size: 22,
+                    color: selected ? coralColor : mutedColor,
+                  ),
+                  const SizedBox(width: 14),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? inkColor : mutedColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 240,
+    child: Material(
+      color: canvasColor,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: _FrameSafeBuilder(
+          listenable: router.routerDelegate,
+          builder: (context, _) {
+            final current = _paths.indexWhere(_currentPath(router).startsWith);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 68,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 14),
+                      child: InkWell(
+                        onTap: () => router.go('/discover'),
+                        child: SvgPicture.asset(
+                          'assets/brand/wordmark_ivory.svg',
+                          width: 100,
+                          semanticsLabel: 'Taspa, go to Discover',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                for (var i = 0; i < _paths.length; i++) _item(i, current),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => router.push('/help'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: mutedColor,
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
+                  child: const Text('About Taspa'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 class _InboxBell extends StatefulWidget {

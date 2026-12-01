@@ -82,6 +82,7 @@ class _TitleDetailPageState extends State<TitleDetailPage> {
 
 class _TitleBody extends StatefulWidget {
   const _TitleBody({super.key, required this.title, required this.ready});
+
   final CatalogTitle title;
   final bool ready;
 
@@ -232,14 +233,13 @@ class _TitleBodyState extends State<_TitleBody> {
 
   Future<void> _history() async {
     final repo = context.read<LibraryRepository>();
-    final selected =
-        await showModalBottomSheet<({Viewing entry, String action})>(
-          useRootNavigator: true,
-          context: context,
-          isScrollControlled: true,
-          builder: (context) =>
-              _ViewingHistory(repository: repo, titleId: widget.title.id!),
-        );
+    final selected = await showSheet<({Viewing entry, String action})>(
+      useRootNavigator: true,
+      context: context,
+      isScrollControlled: true,
+      builder: (context) =>
+          _ViewingHistory(repository: repo, titleId: widget.title.id!),
+    );
     if (selected == null || !mounted) return;
     if (selected.action == 'edit_movie_viewing') {
       await _dateAction(selected.action, selected.entry);
@@ -289,7 +289,7 @@ class _TitleBodyState extends State<_TitleBody> {
   }
 
   Future<void> _rewatch() async {
-    final dated = await showModalBottomSheet<bool>(
+    final dated = await showSheet<bool>(
       useRootNavigator: true,
       context: context,
       builder: (context) => SafeArea(
@@ -331,8 +331,9 @@ class _TitleBodyState extends State<_TitleBody> {
     }
   }
 
-  Widget _hero(CatalogTitle title, bool isMovie) {
+  Widget _hero(CatalogTitle title, bool isMovie, {Widget? actions}) {
     final theme = Theme.of(context);
+    final wide = actions != null;
     final creators = [
       for (final row
           in (title.details['creators'] as List? ?? const [])
@@ -343,7 +344,15 @@ class _TitleBodyState extends State<_TitleBody> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title.name, style: theme.textTheme.displaySmall),
+        Text(
+          title.name,
+          style: wide
+              ? theme.textTheme.displaySmall!.copyWith(
+                  fontSize: 48,
+                  height: 1.08,
+                )
+              : theme.textTheme.displaySmall,
+        ),
         if (title.originalTitle != null && title.originalTitle != title.name)
           Text(title.originalTitle!, style: const TextStyle(color: mutedColor)),
         const SizedBox(height: 4),
@@ -366,12 +375,13 @@ class _TitleBodyState extends State<_TitleBody> {
           const SizedBox(height: 8),
           ExternalRatingChip(rating),
         ],
+        if (actions != null) ...[const SizedBox(height: 20), actions],
       ],
     );
     final trailer = title.details['trailer'] as String?;
     final poster = SizedBox(
-      width: 104,
-      height: 156,
+      width: wide ? 200 : 104,
+      height: wide ? 300 : 156,
       child: trailer == null
           ? Artwork(title.poster, radius: 12)
           : Semantics(
@@ -410,6 +420,61 @@ class _TitleBodyState extends State<_TitleBody> {
             ),
     );
     final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    if (wide) {
+      final row = Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: PageWidth.content),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                poster,
+                const SizedBox(width: 32),
+                Expanded(child: info),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (title.backdrop == null) {
+        return Padding(
+          padding: EdgeInsets.only(top: top + 16),
+          child: row,
+        );
+      }
+      return Stack(
+        children: [
+          Positioned.fill(
+            bottom: 120,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Artwork(title.backdrop, backdrop: true),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0, .35, 1],
+                      colors: [
+                        Color(0x9912161c),
+                        Color(0x4012161c),
+                        canvasColor,
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(top: top + 200),
+            child: row,
+          ),
+        ],
+      );
+    }
     if (title.backdrop == null) {
       return Padding(
         padding: EdgeInsets.fromLTRB(16, top + 8, 16, 0),
@@ -599,26 +664,204 @@ class _TitleBodyState extends State<_TitleBody> {
       ...rows('cast'),
     ].map(personFromMap).toList();
     final similar = rows('similar').map(CatalogTitle.fromMap).toList();
+    final wide = isWide(context);
+    final details = <Widget>[
+      if (state?.syncStatus == 'pending')
+        const InlineNotice(
+          'Pending sync',
+          icon: PhosphorIconsRegular.arrowsClockwise,
+        ),
+      if (state?.syncStatus == 'conflict')
+        InlineNotice(
+          'This offline change conflicts with the saved state.',
+          icon: PhosphorIconsRegular.warning,
+          action: 'Dismiss',
+          onAction: () =>
+              context.read<LibraryRepository>().discardConflict(title.id!),
+        ),
+      if (_error case final error?)
+        InlineNotice(
+          error,
+          icon: PhosphorIconsRegular.warningCircle,
+          action: _retry != null || state == null ? 'Retry' : null,
+          onAction: () {
+            if (_retry case final command?) {
+              _apply(command, undo: command.action == 'undo');
+            } else {
+              _refresh();
+            }
+          },
+        ),
+      if (title.overview case final overview? when overview.isNotEmpty)
+        _Overview(overview),
+      if (!isMovie && state != null && state.statusLabel != null) ...[
+        const SizedBox(height: 12),
+        _showProgress(title.id!, state),
+      ],
+      if (title.id case final id?)
+        OpinionActions(
+          title: id,
+          label: isMovie ? 'movie' : 'show',
+          movie: isMovie,
+          showReviews: false,
+          tiles: false,
+        ),
+      if (!isMovie && title.id != null)
+        ShowSeasons(
+          show: title,
+          tracking: state,
+          pending: _pending,
+          refreshTracking: _refresh,
+          apply: _apply,
+        ),
+    ];
+    final similarShelf = similar.isEmpty
+        ? null
+        : Shelf(
+            children: [
+              for (final item in similar)
+                PosterCard(
+                  poster: item.poster,
+                  title: item.name,
+                  caption: item.caption,
+                  onTap: () => context.push(item.location),
+                ),
+            ],
+          );
+    final appBar = AppBar(
+      backgroundColor: Colors.transparent,
+      actions: [
+        if (state != null && state.viewings > 0)
+          IconButton(
+            tooltip:
+                'Viewing history, ${state.viewings} ${state.viewings == 1 ? 'viewing' : 'viewings'}',
+            icon: const Icon(PhosphorIconsRegular.clockCounterClockwise),
+            onPressed: _history,
+          ),
+        if (title.id != null)
+          IconButton(
+            tooltip: 'Share',
+            icon: const Icon(PhosphorIconsRegular.export),
+            onPressed: () => shareTitle(context, title),
+          ),
+        if (wide) const SizedBox(width: 16),
+      ],
+    );
+    final creators = [
+      for (final row in rows('creators')) ?row['name'] as String?,
+    ];
+    final facts = [
+      if (title.releaseDay case final day?)
+        (isMovie ? 'Release date' : 'First aired', readableDate(day)),
+      if (title.runtime case final minutes?) ('Runtime', '$minutes min'),
+      if (title.genres.isNotEmpty) ('Genres', title.genres.join(', ')),
+      if (creators.isNotEmpty)
+        (isMovie ? 'Directed by' : 'Created by', creators.join(', ')),
+      if (title.originalTitle case final original? when original != title.name)
+        ('Original title', original),
+    ];
+    if (wide) {
+      return Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: appBar,
+        body: ListView(
+          padding: const EdgeInsets.only(bottom: 64),
+          children: [
+            _hero(
+              title,
+              isMovie,
+              actions: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (primary != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 200),
+                      child: primary,
+                    ),
+                  ?wanted,
+                ],
+              ),
+            ),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: PageWidth.content),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 40, 32, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ...details,
+                                if (title.id case final id?)
+                                  TitleReviews(title: id),
+                              ],
+                            ),
+                          ),
+                          if (facts.isNotEmpty) ...[
+                            const SizedBox(width: 56),
+                            SizedBox(width: 300, child: _Facts(facts)),
+                          ],
+                        ],
+                      ),
+                      if (people.isNotEmpty) ...[
+                        const SizedBox(height: 40),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Cast and crew',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 20,
+                          runSpacing: 20,
+                          children: [
+                            for (final person in people.take(20))
+                              SizedBox(
+                                width: 100,
+                                child: CatalogPersonAvatar(person),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (similarShelf != null)
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: PageWidth.content,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 40, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SectionHeader('Similar titles'),
+                        similarShelf,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        actions: [
-          if (state != null && state.viewings > 0)
-            IconButton(
-              tooltip:
-                  'Viewing history, ${state.viewings} ${state.viewings == 1 ? 'viewing' : 'viewings'}',
-              icon: const Icon(PhosphorIconsRegular.clockCounterClockwise),
-              onPressed: _history,
-            ),
-          if (title.id != null)
-            IconButton(
-              tooltip: 'Share',
-              icon: const Icon(PhosphorIconsRegular.export),
-              onPressed: () => shareTitle(context, title),
-            ),
-        ],
-      ),
+      appBar: appBar,
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -627,58 +870,7 @@ class _TitleBodyState extends State<_TitleBody> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (state?.syncStatus == 'pending')
-                  const InlineNotice(
-                    'Pending sync',
-                    icon: PhosphorIconsRegular.arrowsClockwise,
-                  ),
-                if (state?.syncStatus == 'conflict')
-                  InlineNotice(
-                    'This offline change conflicts with the saved state.',
-                    icon: PhosphorIconsRegular.warning,
-                    action: 'Dismiss',
-                    onAction: () => context
-                        .read<LibraryRepository>()
-                        .discardConflict(title.id!),
-                  ),
-                if (_error case final error?)
-                  InlineNotice(
-                    error,
-                    icon: PhosphorIconsRegular.warningCircle,
-                    action: _retry != null || state == null ? 'Retry' : null,
-                    onAction: () {
-                      if (_retry case final command?) {
-                        _apply(command, undo: command.action == 'undo');
-                      } else {
-                        _refresh();
-                      }
-                    },
-                  ),
-                if (title.overview case final overview?
-                    when overview.isNotEmpty)
-                  _Overview(overview),
-                if (!isMovie && state != null && state.statusLabel != null) ...[
-                  const SizedBox(height: 12),
-                  _showProgress(title.id!, state),
-                ],
-                if (title.id case final id?)
-                  OpinionActions(
-                    title: id,
-                    label: isMovie ? 'movie' : 'show',
-                    movie: isMovie,
-                    showReviews: false,
-                    tiles: false,
-                  ),
-                if (!isMovie && title.id != null)
-                  ShowSeasons(
-                    show: title,
-                    tracking: state,
-                    pending: _pending,
-                    refreshTracking: _refresh,
-                    apply: _apply,
-                  ),
-              ],
+              children: details,
             ),
           ),
           if (people.isNotEmpty) ...[
@@ -703,20 +895,10 @@ class _TitleBodyState extends State<_TitleBody> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TitleReviews(title: id),
             ),
-          if (similar.isNotEmpty) ...[
+          if (similarShelf != null) ...[
             const SizedBox(height: 12),
             const SectionHeader('Similar titles'),
-            Shelf(
-              children: [
-                for (final item in similar)
-                  PosterCard(
-                    poster: item.poster,
-                    title: item.name,
-                    caption: item.caption,
-                    onTap: () => context.push(item.location),
-                  ),
-              ],
-            ),
+            similarShelf,
           ],
         ],
       ),
@@ -788,8 +970,42 @@ class _TitleBodyState extends State<_TitleBody> {
   }
 }
 
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+
+  final List<(String, String)> facts;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: surfaceColor,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Details',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        for (final (label, value) in facts) ...[
+          const SizedBox(height: 14),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(fontSize: 15, height: 1.4)),
+        ],
+      ],
+    ),
+  );
+}
+
 class _Overview extends StatefulWidget {
   const _Overview(this.text);
+
   final String text;
 
   @override
@@ -831,6 +1047,7 @@ class _OverviewState extends State<_Overview> {
 
 class _ViewingHistory extends StatefulWidget {
   const _ViewingHistory({required this.repository, required this.titleId});
+
   final LibraryRepository repository;
   final String titleId;
 

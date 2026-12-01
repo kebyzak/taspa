@@ -344,7 +344,7 @@ class _OpinionActionsState extends State<OpinionActions> {
               as SocialRow?
         : null;
     if (!mounted) return;
-    final result = await showModalBottomSheet<SocialRow>(
+    final result = await showSheet<SocialRow>(
       useRootNavigator: true,
       isScrollControlled: true,
       context: context,
@@ -1059,7 +1059,7 @@ class ReviewTile extends StatelessWidget {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Spoilers hidden · Tap to reveal',
+                        'Spoilers hidden · Select to reveal',
                         style: TextStyle(color: mutedColor),
                       ),
                     ],

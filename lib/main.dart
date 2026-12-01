@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,7 +17,8 @@ Future<void> main() async {
   } on StateError {
     return runApp(const _StartupUnavailable());
   }
-  runApp(TaspaApp(client: Supabase.instance.client));
+  final app = TaspaApp(client: Supabase.instance.client);
+  runApp(kIsWeb ? LayoutBuilder(builder: (_, _) => app) : app);
 }
 
 class _StartupUnavailable extends StatelessWidget {

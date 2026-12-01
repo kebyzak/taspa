@@ -306,7 +306,7 @@ class _ShowSeasonsState extends State<ShowSeasons> {
     if (tracked == null || widget.pending) return;
     final numbered = (_selected?.number ?? 0) > 0;
     final canMark = tracked.intent != null || numbered;
-    final action = await showModalBottomSheet<String>(
+    final action = await showSheet<String>(
       useRootNavigator: true,
       context: context,
       builder: (context) => SafeArea(
@@ -464,6 +464,9 @@ class _ShowSeasonsState extends State<ShowSeasons> {
         onLongPress: tracked == null || widget.pending
             ? null
             : () => _episodeSheet(episode),
+        onSecondaryTap: tracked == null || widget.pending
+            ? null
+            : () => _episodeSheet(episode),
         child: Dismissible(
           key: ValueKey('swipe-${episode.id}'),
           direction: canToggle
@@ -522,7 +525,7 @@ class _ShowSeasonsState extends State<ShowSeasons> {
   );
 
   Future<void> _pickSeason() async {
-    final picked = await showModalBottomSheet<CatalogSeason>(
+    final picked = await showSheet<CatalogSeason>(
       useRootNavigator: true,
       isScrollControlled: true,
       context: context,

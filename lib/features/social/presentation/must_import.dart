@@ -268,7 +268,7 @@ class _MustImportPageState extends State<MustImportPage> {
                       padding: const EdgeInsets.only(top: 32, bottom: 4),
                     ),
                     Text(
-                      'Tap a title to find and add it yourself.',
+                      'Select a title to find and add it yourself.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     for (final item in unmatched)

@@ -48,39 +48,49 @@ class DiscoverPage extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Semantics(
-                  button: true,
-                  label: 'Search titles, credits and people',
-                  excludeSemantics: true,
-                  child: Material(
-                    color: surfaceColor,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      onTap: () => showSearchSheet(context),
+              if (isWide(context))
+                BlocProvider(
+                  create: (context) => CatalogCubit(
+                    context.read<CatalogRepository>(),
+                    kind: MediaKind.movie,
+                    shelf: BrowseShelf.trending,
+                  )..load(),
+                  child: const _Featured(),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: Semantics(
+                    button: true,
+                    label: 'Search titles, credits and people',
+                    excludeSemantics: true,
+                    child: Material(
+                      color: surfaceColor,
                       borderRadius: BorderRadius.circular(12),
-                      child: const SizedBox(
-                        height: 52,
-                        child: Row(
-                          children: [
-                            SizedBox(width: 16),
-                            Icon(
-                              PhosphorIconsRegular.magnifyingGlass,
-                              color: mutedColor,
-                            ),
-                            SizedBox(width: 12),
-                            Text(
-                              'Movies, shows, people',
-                              style: TextStyle(color: mutedColor),
-                            ),
-                          ],
+                      child: InkWell(
+                        onTap: () => showSearchSheet(context),
+                        borderRadius: BorderRadius.circular(12),
+                        child: const SizedBox(
+                          height: 52,
+                          child: Row(
+                            children: [
+                              SizedBox(width: 16),
+                              Icon(
+                                PhosphorIconsRegular.magnifyingGlass,
+                                color: mutedColor,
+                              ),
+                              SizedBox(width: 12),
+                              Text(
+                                'Movies, shows, people',
+                                style: TextStyle(color: mutedColor),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
               if (ready) const _ForYou(),
               const SizedBox(height: 24),
             ],
@@ -99,6 +109,109 @@ class DiscoverPage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _Featured extends StatelessWidget {
+  const _Featured();
+
+  @override
+  Widget build(BuildContext context) {
+    final items = context.watch<CatalogCubit>().state.page?.items ?? const [];
+    final pick = items.where((item) => item.backdrop != null).firstOrNull;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: AspectRatio(
+        aspectRatio: 21 / 8,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: pick == null
+              ? const ColoredBox(color: surfaceColor)
+              : Material(
+                  color: surfaceColor,
+                  child: InkWell(
+                    onTap: () => context.push(pick.location),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Artwork(pick.backdrop, backdrop: true),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              stops: [0, .45, .8],
+                              colors: [
+                                Color(0xf212161c),
+                                Color(0xa612161c),
+                                Color(0x0012161c),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(40),
+                          child: Align(
+                            alignment: Alignment.bottomLeft,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 520),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Trending this week',
+                                    style: theme.textTheme.bodySmall!.copyWith(
+                                      color: coralColor,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    pick.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.displaySmall!
+                                        .copyWith(fontSize: 52, height: 1.05),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    pick.caption,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  if (pick.overview case final text?
+                                      when text.isNotEmpty) ...[
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      text,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        height: 1.5,
+                                        color: Color(0xffd5dce4),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 20),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        context.push(pick.location),
+                                    child: const Text('View details'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }
@@ -248,25 +361,60 @@ class _TrendingShelf extends StatelessWidget {
 }
 
 Future<void> showSearchSheet(BuildContext context, {String? query}) =>
-    showModalBottomSheet<void>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheet) => BlocProvider(
-        create: (_) => CatalogCubit(context.read<CatalogRepository>()),
-        child: FractionallySizedBox(
-          heightFactor: .94,
-          child: _SearchSheet(router: GoRouter.of(context), query: query),
+    isWide(context)
+    ? GoRouter.of(context).push<void>(
+        Uri(
+          path: '/find',
+          queryParameters: query == null ? null : {'q': query},
+        ).toString(),
+      )
+    : showSheet<void>(
+        useRootNavigator: true,
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (sheet) => BlocProvider(
+          create: (_) => CatalogCubit(context.read<CatalogRepository>()),
+          child: FractionallySizedBox(
+            heightFactor: .94,
+            child: _SearchSheet(router: GoRouter.of(context), query: query),
+          ),
         ),
+      );
+
+class SearchResultsPage extends StatelessWidget {
+  const SearchResultsPage({super.key, required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(query.isEmpty ? 'Search' : 'Results for "$query"'),
+    ),
+    body: BlocProvider(
+      create: (_) => CatalogCubit(context.read<CatalogRepository>()),
+      child: _SearchSheet(
+        key: ValueKey(query),
+        router: GoRouter.of(context),
+        query: query,
+        embedded: true,
       ),
-    );
+    ),
+  );
+}
 
 class _SearchSheet extends StatefulWidget {
-  const _SearchSheet({required this.router, this.query});
+  const _SearchSheet({
+    super.key,
+    required this.router,
+    this.query,
+    this.embedded = false,
+  });
 
   final GoRouter router;
   final String? query;
+  final bool embedded;
 
   @override
   State<_SearchSheet> createState() => _SearchSheetState();
@@ -286,7 +434,12 @@ class _SearchSheetState extends State<_SearchSheet> {
     if (widget.query case final query?) {
       _field.text = query;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _changed(query);
+        if (!mounted) return;
+        _changed(query);
+        if (widget.embedded && _query != null) {
+          _debounce?.cancel();
+          context.read<CatalogCubit>().load(query: _query);
+        }
       });
     }
   }
@@ -316,9 +469,26 @@ class _SearchSheetState extends State<_SearchSheet> {
   }
 
   void _go(String location) {
-    Navigator.pop(context);
+    if (!widget.embedded) Navigator.pop(context);
     widget.router.push(location);
   }
+
+  List<Widget> _grid(List<Widget> items) => !widget.embedded || items.isEmpty
+      ? items
+      : [
+          LayoutBuilder(
+            builder: (context, box) {
+              final columns = (box.maxWidth / 360).floor().clamp(1, 4);
+              final width = (box.maxWidth - (columns - 1) * 24) / columns;
+              return Wrap(
+                spacing: 24,
+                children: [
+                  for (final item in items) SizedBox(width: width, child: item),
+                ],
+              );
+            },
+          ),
+        ];
 
   Future<void> _quick(CatalogTitle item, String action) async {
     if (context.read<AccountCubit>().state.phase != AccountPhase.ready) {
@@ -482,29 +652,32 @@ class _SearchSheetState extends State<_SearchSheet> {
         ),
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                controller: _field,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
-                  hintText: 'Movies, shows, people',
-                  suffixIcon: _field.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear search',
-                          icon: const Icon(PhosphorIconsRegular.x),
-                          onPressed: () {
-                            _field.clear();
-                            _changed('');
-                          },
-                        ),
+            if (!widget.embedded)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TextField(
+                  controller: _field,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(
+                      PhosphorIconsRegular.magnifyingGlass,
+                    ),
+                    hintText: 'Movies, shows, people',
+                    suffixIcon: _field.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(PhosphorIconsRegular.x),
+                            onPressed: () {
+                              _field.clear();
+                              _changed('');
+                            },
+                          ),
+                  ),
+                  onChanged: _changed,
                 ),
-                onChanged: _changed,
               ),
-            ),
             const SizedBox(height: 8),
             Expanded(
               child: ListView(
@@ -588,46 +761,50 @@ class _SearchSheetState extends State<_SearchSheet> {
                           kind == MediaKind.movie ? 'Movies' : 'Shows',
                           padding: const EdgeInsets.only(top: 8),
                         ),
-                        for (final item in page.items.where(
-                          (item) => item.kind == kind,
-                        ))
-                          _result(item),
+                        ..._grid([
+                          for (final item in page.items.where(
+                            (item) => item.kind == kind,
+                          ))
+                            _result(item),
+                        ]),
                       ],
                     if (page.people.isNotEmpty) ...[
                       const SectionHeader(
                         'Cast and crew',
                         padding: EdgeInsets.only(top: 8),
                       ),
-                      for (final person in page.people)
-                        InkWell(
-                          onTap: () => _go('/credits/${person.id}'),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 48,
-                                  height: 48,
-                                  child: Artwork(
-                                    person.portrait,
-                                    radius: 24,
-                                    icon: PhosphorIconsRegular.user,
+                      ..._grid([
+                        for (final person in page.people)
+                          InkWell(
+                            onTap: () => _go('/credits/${person.id}'),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: Artwork(
+                                      person.portrait,
+                                      radius: 24,
+                                      icon: PhosphorIconsRegular.user,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    person.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      person.name,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
+                      ]),
                     ],
                     if (page.nextPage != null)
                       OutlinedButton(

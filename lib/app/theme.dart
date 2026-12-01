@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -33,6 +36,93 @@ const _field = OutlineInputBorder(
   borderRadius: BorderRadius.all(Radius.circular(12)),
   borderSide: BorderSide.none,
 );
+
+const wideFrom = 900.0;
+
+bool isWide(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width >= wideFrom && size.height >= 600;
+}
+
+Future<T?> showSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool useRootNavigator = false,
+  bool isScrollControlled = false,
+  bool useSafeArea = false,
+}) {
+  if (!isWide(context)) {
+    return showModalBottomSheet<T>(
+      context: context,
+      builder: builder,
+      useRootNavigator: useRootNavigator,
+      isScrollControlled: isScrollControlled,
+      useSafeArea: useSafeArea,
+    );
+  }
+  return showDialog<T>(
+    context: context,
+    useRootNavigator: useRootNavigator,
+    builder: (context) => Dialog(
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 600,
+          maxHeight: MediaQuery.sizeOf(context).height * .85,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: builder(context),
+        ),
+      ),
+    ),
+  );
+}
+
+class PageWidth extends StatelessWidget {
+  const PageWidth(this.max, {super.key, required this.child});
+
+  static const wide = 1920.0;
+  static const content = 1240.0;
+  static const profile = 1080.0;
+  static const reading = 720.0;
+  final double max;
+  final Widget child;
+
+  void _scrollMargin(BuildContext context, PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final local = box.globalToLocal(event.position);
+    final gutter = (box.size.width - max) / 2;
+    if (gutter <= 0 ||
+        (local.dx > gutter && local.dx < box.size.width - gutter)) {
+      return;
+    }
+    final target = box.localToGlobal(Offset(box.size.width / 2, local.dy));
+    scheduleMicrotask(
+      () => GestureBinding.instance.handlePointerEvent(
+        event.copyWith(position: target),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => !isWide(context)
+      ? child
+      : Listener(
+          onPointerSignal: (event) => _scrollMargin(context, event),
+          child: ColoredBox(
+            color: canvasColor,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: max),
+                child: child,
+              ),
+            ),
+          ),
+        );
+}
 
 ThemeData taspaTheme() {
   const scheme = ColorScheme.dark(
@@ -352,69 +442,168 @@ class PosterCard extends StatelessWidget {
     return _card(context);
   }
 
-  Widget _card(BuildContext context) => Semantics(
-    button: true,
-    label: [
-      title,
-      ?caption,
-      if (score != null) 'rated ${scoreText(score!)} of 10',
-    ].join(', '),
-    excludeSemantics: true,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Artwork(poster),
-                if (score case final score?)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: ScoreBadge(score, corner: true),
-                  ),
-              ],
+  Widget _card(BuildContext context) => _Hover(
+    builder: (hovered) => Semantics(
+      button: true,
+      label: [
+        title,
+        ?caption,
+        if (score != null) 'rated ${scoreText(score!)} of 10',
+      ].join(', '),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                transform: Matrix4.translationValues(0, hovered ? -4 : 0, 0),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: hovered
+                      ? const [
+                          BoxShadow(
+                            color: Color(0x99000000),
+                            blurRadius: 20,
+                            offset: Offset(0, 10),
+                          ),
+                        ]
+                      : const [],
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Artwork(poster),
+                    if (score case final score?)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: ScoreBadge(score, corner: true),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 14,
-              height: 1.3,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (caption case final text? when text.isNotEmpty)
+            const SizedBox(height: 8),
             Text(
-              text,
+              title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-        ],
+            if (caption case final text? when text.isNotEmpty)
+              Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
       ),
     ),
   );
 }
 
-class Shelf extends StatelessWidget {
+class _Hover extends StatefulWidget {
+  const _Hover({required this.builder});
+
+  final Widget Function(bool hovered) builder;
+
+  @override
+  State<_Hover> createState() => _HoverState();
+}
+
+class _HoverState extends State<_Hover> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: widget.builder(_hovered),
+  );
+}
+
+class Shelf extends StatefulWidget {
   const Shelf({super.key, required this.children, this.itemWidth = 112});
 
   final List<Widget>? children;
   final double itemWidth;
 
   @override
+  State<Shelf> createState() => _ShelfState();
+}
+
+class _ShelfState extends State<Shelf> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _page(int direction) => _scroll.animateTo(
+    (_scroll.offset + direction * _scroll.position.viewportDimension * .8)
+        .clamp(0, _scroll.position.maxScrollExtent),
+    duration: const Duration(milliseconds: 350),
+    curve: Curves.easeOutCubic,
+  );
+
+  Widget _arrow(int direction, double top) => Positioned(
+    top: top - 22,
+    left: direction < 0 ? 4 : null,
+    right: direction > 0 ? 4 : null,
+    child: ListenableBuilder(
+      listenable: _scroll,
+      builder: (context, _) {
+        final position =
+            _scroll.hasClients && _scroll.position.hasContentDimensions
+            ? _scroll.position
+            : null;
+        final shown = position == null
+            ? direction > 0
+            : direction < 0
+            ? position.pixels > 0
+            : position.pixels < position.maxScrollExtent;
+        if (!shown) return const SizedBox.shrink();
+        return IconButton.filled(
+          tooltip: direction < 0 ? 'Scroll back' : 'Scroll forward',
+          onPressed: () => _page(direction),
+          style: IconButton.styleFrom(
+            backgroundColor: pressedColor.withValues(alpha: .92),
+            foregroundColor: inkColor,
+            minimumSize: const Size(44, 44),
+          ),
+          icon: Icon(
+            direction < 0
+                ? PhosphorIconsRegular.caretLeft
+                : PhosphorIconsRegular.caretRight,
+          ),
+        );
+      },
+    ),
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final wide = isWide(context);
+    final itemWidth = widget.itemWidth * (wide ? 1.4 : 1);
     final items =
-        children ??
+        widget.children ??
         List.filled(
           4,
           AspectRatio(
@@ -427,16 +616,26 @@ class Shelf extends StatelessWidget {
             ),
           ),
         );
+    final list = ListView.separated(
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(16, wide ? 8 : 0, 16, 0),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => SizedBox(width: wide ? 16 : 12),
+      itemBuilder: (context, index) =>
+          SizedBox(width: itemWidth, child: items[index]),
+    );
     return SizedBox(
-      height: itemWidth * 1.5 + 52,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, index) =>
-            SizedBox(width: itemWidth, child: items[index]),
-      ),
+      height: itemWidth * 1.5 + 52 + (wide ? 8 : 0),
+      child: !wide
+          ? list
+          : Stack(
+              children: [
+                list,
+                _arrow(-1, itemWidth * .75 + 8),
+                _arrow(1, itemWidth * .75 + 8),
+              ],
+            ),
     );
   }
 }

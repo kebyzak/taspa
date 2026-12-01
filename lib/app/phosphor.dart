@@ -16,6 +16,7 @@ abstract final class PhosphorIconsRegular {
   static const calendarBlank = IconData(0xe10a, fontFamily: 'PhosphorRegular');
   static const calendarX = IconData(0xe10c, fontFamily: 'PhosphorRegular');
   static const caretDown = IconData(0xe136, fontFamily: 'PhosphorRegular');
+  static const caretLeft = IconData(0xe138, fontFamily: 'PhosphorRegular');
   static const caretRight = IconData(0xe13a, fontFamily: 'PhosphorRegular');
   static const sortAscending = IconData(0xe446, fontFamily: 'PhosphorRegular');
   static const sortDescending = IconData(0xe444, fontFamily: 'PhosphorRegular');

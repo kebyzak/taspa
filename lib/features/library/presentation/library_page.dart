@@ -419,7 +419,7 @@ class _LibraryBodyState extends State<_LibraryBody> {
         const SizedBox(height: 24),
       ],
     );
-    final applied = await showModalBottomSheet<bool>(
+    final applied = await showSheet<bool>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -799,9 +799,27 @@ class _LibraryBodyState extends State<_LibraryBody> {
     );
   }
 
+  List<Widget> _cards(List<Widget> items) => !isWide(context) || items.isEmpty
+      ? items
+      : [
+          LayoutBuilder(
+            builder: (context, box) {
+              final columns = (box.maxWidth / 380).floor().clamp(1, 4);
+              final width = (box.maxWidth - (columns - 1) * 12) / columns;
+              return Wrap(
+                spacing: 12,
+                children: [
+                  for (final item in items) SizedBox(width: width, child: item),
+                ],
+              );
+            },
+          ),
+        ];
+
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.textScalerOf(context).scale(16) <= 21;
+    final wide = isWide(context);
     final shows = _section == LibrarySection.watchedShows;
     final continuing = _rows.where((entry) => _behind(entry.progress)).toList();
     bool stopped(LibraryEntry entry) =>
@@ -941,8 +959,8 @@ class _LibraryBodyState extends State<_LibraryBody> {
               message: _filtered
                   ? 'Try clearing the filters.'
                   : shows
-                  ? 'Tap + to find a show and start tracking it episode by episode.'
-                  : 'Tap + to find something to watch later.',
+                  ? '${wide ? 'Search for' : 'Tap + to find'} a show and start tracking it episode by episode.'
+                  : '${wide ? 'Search for' : 'Tap + to find'} something to watch later.',
               action: _filtered
                   ? OutlinedButton(
                       onPressed: () {
@@ -966,10 +984,10 @@ class _LibraryBodyState extends State<_LibraryBody> {
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 140,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 16,
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: wide ? 184 : 140,
+                crossAxisSpacing: wide ? 20 : 12,
+                mainAxisSpacing: wide ? 24 : 16,
                 childAspectRatio: .5,
               ),
               itemCount: _rows.length,
@@ -987,9 +1005,11 @@ class _LibraryBodyState extends State<_LibraryBody> {
               },
             )
           else if (!shows)
-            for (final entry in _rows) _row(entry),
+            ..._cards([for (final entry in _rows) _row(entry)]),
           if (shows)
-            for (final entry in continuing) _showRow(entry, dimmed: false),
+            ..._cards([
+              for (final entry in continuing) _showRow(entry, dimmed: false),
+            ]),
           if (shows && _showWant && _wantShows.isNotEmpty) ...[
             SectionHeader(
               'Want · ${_wantShows.length}${_wantCursor != null ? '+' : ''}',
@@ -998,7 +1018,9 @@ class _LibraryBodyState extends State<_LibraryBody> {
                 bottom: 4,
               ),
             ),
-            for (final entry in _wantShows) _row(entry, want: true),
+            ..._cards([
+              for (final entry in _wantShows) _row(entry, want: true),
+            ]),
             if (_wantCursor != null)
               OutlinedButton(
                 onPressed: _moreWant,
@@ -1011,14 +1033,18 @@ class _LibraryBodyState extends State<_LibraryBody> {
                 'Up to date',
                 padding: EdgeInsets.only(top: 24, bottom: 4),
               ),
-            for (final entry in others) _showRow(entry, dimmed: true),
+            ..._cards([
+              for (final entry in others) _showRow(entry, dimmed: true),
+            ]),
           ],
           if (shows && stoppedShows.isNotEmpty) ...[
             const SectionHeader(
               'On hold & dropped',
               padding: EdgeInsets.only(top: 24, bottom: 4),
             ),
-            for (final entry in stoppedShows) _showRow(entry, dimmed: true),
+            ..._cards([
+              for (final entry in stoppedShows) _showRow(entry, dimmed: true),
+            ]),
           ],
           if (_more)
             Padding(
