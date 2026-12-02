@@ -114,7 +114,7 @@ async function deliver(accessToken: string, item: Claim): Promise<string> {
           token: destination,
           data: { notification_id: item.notification_id },
           android: {
-            ttl: "1800s",
+            ttl: "86400s",
             notification: {
               title: "Taspa",
               body: message ?? "You have a new update.",

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'phosphor.dart';
+import '../core/backend_config.dart';
 import '../core/offline_store.dart';
 import '../features/auth/account_page.dart';
 import '../features/auth/auth_cubit.dart';
@@ -18,6 +19,7 @@ import '../features/catalog/presentation/catalog_cubit.dart';
 import '../features/catalog/presentation/discover_page.dart';
 import '../features/catalog/presentation/title_detail_page.dart';
 import '../features/library/data/library_repository.dart';
+import '../features/library/home_widget.dart';
 import '../features/library/presentation/library_page.dart';
 import '../features/notifications/inbox_page.dart';
 import '../features/notifications/notifications.dart';
@@ -48,6 +50,8 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
   String? _pendingNotice;
   StreamSubscription<Uri>? _links;
   Timer? _syncTimer;
+  Timer? _widgetTimer;
+  final _widgetTriggers = <StreamSubscription<void>>[];
   String? _cacheOwner;
   late final GoRouter _router = GoRouter(
     initialLocation: '/discover',
@@ -329,6 +333,10 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
       );
 
   void _openLink(Uri link) {
+    if (mounted && link.scheme == 'com.taspa.taspa' && link.host == 'library') {
+      _router.go('/library');
+      return;
+    }
     if (!mounted ||
         link.scheme != 'com.taspa.taspa' ||
         link.host != 'share' ||
@@ -362,6 +370,11 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
       if (!mounted) return;
       unawaited(_push.attach(_openNotice));
       _syncLibrary();
+      _refreshWidget();
+      _widgetTriggers.addAll([
+        _library.changes.listen((_) => _refreshWidget()),
+        _push.changes.listen((_) => _refreshWidget()),
+      ]);
       _links = AppLinks().uriLinkStream.listen(
         _openLink,
         onError: (Object _) {},
@@ -393,6 +406,17 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
     }
   }
 
+  void _refreshWidget() {
+    if (!WatchNextWidget.supported) return;
+    _widgetTimer?.cancel();
+    _widgetTimer = Timer(
+      const Duration(seconds: 2),
+      () => unawaited(
+        WatchNextWidget.refresh(_library).catchError((Object _) {}),
+      ),
+    );
+  }
+
   void _syncLibrary() {
     final state = _account.state;
     if (state.phase == AccountPhase.ready && state.userId != null) {
@@ -403,14 +427,24 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshPush();
-      _syncLibrary();
+      unawaited(
+        resumeSession().whenComplete(() {
+          if (!mounted) return;
+          _refreshPush();
+          _syncLibrary();
+          _refreshWidget();
+        }),
+      );
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _widgetTimer?.cancel();
+    for (final trigger in _widgetTriggers) {
+      unawaited(trigger.cancel());
+    }
     unawaited(_push.dispose());
     unawaited(_links?.cancel());
     _syncTimer?.cancel();
@@ -452,6 +486,7 @@ class _TaspaAppState extends State<TaspaApp> with WidgetsBindingObserver {
               _router.state.uri.path != '/account') {
             _router.push('/account', extra: '/profile');
           }
+          _refreshWidget();
           if (state.phase == AccountPhase.ready) {
             _refreshPush();
             _syncLibrary();

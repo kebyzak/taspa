@@ -14,6 +14,19 @@ import '../../catalog/presentation/discover_page.dart';
 import '../data/library_repository.dart';
 import 'tracking_cubit.dart';
 
+String progressLine(TrackingState? progress) {
+  final next = progress?.next;
+  final pending = next == null ? progress?.pendingSeason : null;
+  return next != null
+      ? 'S${next.season} E${next.number} · ${next.title}'
+      : pending != null
+      ? 'Season $pending · next episode'
+      : [
+          ?progress?.statusLabel,
+          if (progress?.upcomingDay case final day?) 'Next ${readableDay(day)}',
+        ].join(' · ');
+}
+
 class LibraryTab extends StatefulWidget {
   const LibraryTab({super.key, this.movies = false});
 
@@ -574,10 +587,7 @@ class _LibraryBodyState extends State<_LibraryBody> {
       _minimumRating != null ||
       _filter != widget.media;
 
-  bool _behind(TrackingState? progress) =>
-      progress != null &&
-      (progress.next != null ||
-          (progress.intent == 'watching' && progress.pendingSeason != null));
+  bool _behind(TrackingState? progress) => progress?.behind ?? false;
 
   static final _smallAction = IconButton.styleFrom(
     minimumSize: const Size(32, 32),
@@ -593,21 +603,12 @@ class _LibraryBodyState extends State<_LibraryBody> {
     final title = entry.title;
     final progress = entry.progress;
     final next = progress?.next;
-    final pending = next == null ? progress?.pendingSeason : null;
     final canMark = _behind(progress);
     final busy = _busy.contains(title.id);
     final value = progress == null || progress.released == 0
         ? null
         : progress.watched / progress.released;
-    final subtitle = next != null
-        ? 'S${next.season} E${next.number} · ${next.title}'
-        : pending != null
-        ? 'Season $pending · next episode'
-        : [
-            ?progress?.statusLabel,
-            if (progress?.upcomingDay case final day?)
-              'Next ${readableDay(day)}',
-          ].join(' · ');
+    final subtitle = progressLine(progress);
     final row = Card(
       child: InkWell(
         onTap: () => _open(title),

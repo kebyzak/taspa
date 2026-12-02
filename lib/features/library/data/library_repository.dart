@@ -76,6 +76,9 @@ class TrackingState {
   final int undoSkipped;
   final String? syncStatus;
 
+  bool get behind =>
+      next != null || (intent == 'watching' && pendingSeason != null);
+
   String? get statusLabel => switch (status) {
     'watching' =>
       coverage && next == null && watched > 0 && watched == released

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,7 +11,7 @@ const _nativeAuthCallback = 'com.taspa.taspa://auth-callback';
 String get authCallback =>
     kIsWeb ? Uri.base.resolve('/').toString() : _nativeAuthCallback;
 
-Future<void> initializeBackend() async {
+Future<void> initializeBackend({bool background = false}) async {
   final url = Uri.tryParse(backendUrl);
   if (url == null || !url.hasAuthority || publishableKey.isEmpty) {
     throw StateError('Provide the Supabase URL and publishable key.');
@@ -31,10 +33,42 @@ Future<void> initializeBackend() async {
         ? const FlutterAuthClientOptions()
         : FlutterAuthClientOptions(
             localStorage: const _SessionStorage(),
+            autoRefreshToken: false,
+            detectSessionInUri: !background,
             detectSessionInUriPredicate: (uri) =>
                 uri.scheme == 'com.taspa.taspa' && uri.host == 'auth-callback',
           ),
   );
+  if (!kIsWeb && !background) {
+    Supabase.instance.client.auth.startAutoRefresh();
+  }
+}
+
+Future<void> resumeSession() async {
+  if (kIsWeb) return;
+  final auth = Supabase.instance.client.auth;
+  try {
+    final stored = await const _SessionStorage().accessToken();
+    if (stored != null &&
+        (jsonDecode(stored) as Map<String, dynamic>)['refresh_token'] !=
+            auth.currentSession?.refreshToken) {
+      await auth.recoverSession(stored);
+    }
+  } on Exception {
+    // Keep the in-memory session; auto refresh below still runs.
+  }
+  auth.startAutoRefresh();
+}
+
+Future<bool> ensureBackgroundSession() async {
+  final auth = Supabase.instance.client.auth;
+  if (auth.currentSession == null) return false;
+  if (auth.currentSession!.isExpired) {
+    final session = (await auth.refreshSession()).session;
+    if (session == null) return false;
+    await const _SessionStorage().persistSession(jsonEncode(session.toJson()));
+  }
+  return true;
 }
 
 class _SessionStorage extends LocalStorage {

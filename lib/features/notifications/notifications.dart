@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../firebase_options.dart';
+import '../library/home_widget.dart';
 
 typedef InboxItem = ({
   String id,
@@ -135,6 +136,7 @@ class AndroidPush {
     }
     final messaging = FirebaseMessaging.instance;
     if (_attached) return;
+    FirebaseMessaging.onBackgroundMessage(watchNextOnPush);
     _attached = true;
     _listeners.add(
       messaging.onTokenRefresh.listen(
